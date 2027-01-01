@@ -102,6 +102,11 @@ li.add textarea::placeholder{color:var(--faint)}
 .tlist li.add .tick{display:none}
 li.off{opacity:.5}
 li.off .tick{border-style:dashed}
+.ascn{font-size:1.35rem}
+.ascg{display:grid;grid-template-columns:1fr 1fr;gap:4px 18px;margin-top:10px;font-size:.85rem;font-weight:400;color:var(--ink)}
+.ascg div{display:flex;justify-content:space-between;gap:8px}
+.ascg b{font-variant-numeric:tabular-nums}
+.ascg .full{color:var(--accent);font-weight:700}
 .alldone{margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:var(--ok-bg);color:var(--ok);font-weight:600;font-size:14px}
 .empty{padding:22px 20px;text-align:center;color:var(--sub);font-size:14px}
 .clear,.more-btn{display:block;width:calc(100% - 32px);margin:10px 16px 0;height:44px;border:0;background:transparent;color:var(--accent);font-weight:600;font-size:14px}
@@ -424,24 +429,36 @@ function streak(o){const H=new Set(histOf(o));let n=0;
     if(H.has(k))n++;else if(i===0)continue;else break}
   return n}
 /* The Ascent: 30-day fitness challenge, scored from ticks on routine items that carry points */
-const ASCENT={tag:'ascent-2027-01',email:'nashruthi@gmail.com',start:'2027-01-01',end:'2027-01-30',need:15,days:20,items:[
-  ['weight','Log weight',1],['sleep','Log sleep',2],['mood','Log mood',1],
-  ['breakfast','Photo of breakfast',8],['lunch','Photo of lunch',8],['snack','Photo of snack',8],['dinner','Photo of dinner',8],
-  ['workout','Live workout 20+ min, Tinny routine, photo',16],['water','Finish water goal',4],['steps','Walk 10,000 steps',2],
-  ['calories','Calories within 10% of target',3],['protein','Hit protein target',2]]};
-function ascentScore(k){const on=new Set();let n=0;
+const ASCENT={tag:'ascent-2027-01-v2',email:'nashruthi@gmail.com',start:'2027-01-01',end:'2027-01-30',need:15,days:20,max:102,
+  groups:[['meals','Meals'],['workout','Workout'],['health','Daily logs'],['targets','Targets'],['posts','Posts'],['tinny','Ask Tinny'],['friends','Friends'],['bonus','Full day bonus']],
+  /* key, text, points, group, days (null = every day) */
+  items:[
+  ['sleep','Log sleep',2,'health'],['weight','Log weight',1,'health'],['mood','Log mood',1,'health'],
+  ['breakfast','Photo of breakfast',8,'meals'],['lunch','Photo of lunch',8,'meals'],['snack','Photo of snack',8,'meals'],
+  ['workout','Live workout 20+ min, Tinny routine, photo',16,'workout'],['steps','Walk 10,000 steps',2,'health'],['water','Finish water goal',4,'health'],
+  ['dinner','Photo of dinner',8,'meals'],['calories','Calories within 10% of target',3,'targets'],['protein','Hit protein target',2,'targets'],
+  ['post1','Post from log with in-app photo, Ascent proof on',5,'posts'],['post2','Second post with in-app photo',5,'posts'],
+  ['tinny','Ask Tinny 8 questions',12,'tinny'],['cheers','Cheer 4 posts',2,'friends'],['comments','Comment on 3 posts',3,'friends'],['keepgoing','Tap Keep going for 2 friends',2,'friends'],
+  ['weekly','Weekly body checks: measurement, composition, photo',9,'weekly',[0]]]};
+function ascentParts(k){const on=new Set(), g={};ASCENT.groups.forEach(([id])=>g[id]=0);
   for(const o of items.values())if(o.ascent&&histOf(o).includes(k))on.add(o.ascent);
   const meals=['breakfast','lunch','snack','dinner'].filter(x=>on.has(x)).length;
-  for(const o of items.values())if(o.ascent&&on.has(o.ascent)&&!(meals<3&&(o.ascent==='calories'||o.ascent==='protein')))n+=o.pts||0;
-  return n+(meals>=3&&on.has('water')&&(on.has('workout')||on.has('steps'))?10:0)}
+  for(const [key,,pts,grp] of ASCENT.items)if(on.has(key)&&grp in g&&!(grp==='targets'&&meals<3))g[grp]+=pts;
+  if(meals>=3&&on.has('water')&&(on.has('workout')||on.has('steps')))g.bonus=10;
+  return g}
+const ascentScore=k=>Object.values(ascentParts(k)).reduce((a,b)=>a+b,0);
+const ascentMax=id=>id==='bonus'?10:ASCENT.items.filter(i=>i[3]===id).reduce((a,i)=>a+i[2],0);
 function ascentBar(){if(today<ASCENT.start||today>ASCENT.end||![...items.values()].some(o=>o.ascent))return null;
   let day=0,won=0;for(let k=ASCENT.start;k<=today;k=addDays(k,1)){day++;if(ascentScore(k)>=ASCENT.need)won++}
-  const n=ascentScore(today);
-  return h('div',{class:'alldone'},'Ascent day '+day+' of 30 · '+n+(n===1?' point':' points')+' today',
-    h('span',{class:'meta'},(n>=ASCENT.need?'Today counts':(ASCENT.need-n)+' more for today to count')+' · '+won+' of '+ASCENT.days+' days done'))}
+  const g=ascentParts(today), n=ascentScore(today);
+  return h('div',{class:'alldone ascent'},h('div',{class:'ascn'},n+' of '+ASCENT.max+' points today'),
+    h('span',{class:'meta'},'Ascent day '+day+' of 30 · '+(n>=ASCENT.need?'today counts':(ASCENT.need-n)+' more for today to count')+' · '+won+' of '+ASCENT.days+' days done'),
+    h('div',{class:'ascg'},ASCENT.groups.map(([id,name])=>h('div',{class:g[id]===ascentMax(id)?'full':null},h('span',null,name),h('b',null,g[id]+'/'+ascentMax(id))))))}
+/* adds the items once; the same ids are reused so ticks already made are kept */
 function addAscent(){if(!window.daybookUser||String(window.daybookUser.email).toLowerCase()!==ASCENT.email||items.has(ASCENT.tag)||today>ASCENT.end)return;
   const t=Date.now();
-  ASCENT.items.forEach(([key,text,pts],i)=>put({id:'ascent-'+key,list:'routine',text,pts,ascent:key,until:ASCENT.end,done:false,doneOn:null,created:t+i},true));
+  ASCENT.items.forEach(([key,text,pts,,days],i)=>{const id='ascent-'+key, old=items.get(id)||{done:false,doneOn:null}, o={...old,id,list:'routine',text,pts,ascent:key,until:ASCENT.end,days:days||null,created:t+i};
+    delete o.order;put(o,true)});
   put({id:ASCENT.tag,list:'meta',created:t},true);render()}
 const isPC=w=>typeof w==='string'&&w.startsWith('pc:');
 const pcName=w=>{const c=items.get(String(w).slice(3));return c?c.name:'Long term'};
